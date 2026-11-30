@@ -23,5 +23,14 @@ namespace HRMS.Security
 
             return int.TryParse(userId, out var id) ? id : null;
         }
+
+        public async Task<int?> GetEmployeeIdAsync()
+        {
+            var state = await authenticationStateProvider.GetAuthenticationStateAsync();
+
+            var employeeId = state.User.FindFirstValue("EmployeeId");
+
+            return int.TryParse(employeeId, out var id) ? id : null;
+        }
     }
 }

@@ -1,4 +1,6 @@
-﻿using System;
+﻿using HRMS.Service.Base;
+using HRMS.Service.Models;
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -6,5 +8,6 @@ namespace HRMS.Service.Interface
 {
     public interface ILeaveService
     {
+        Task<BaseResponse<bool>> CreateLeaveAsync(CreateLeave request);
     }
 }

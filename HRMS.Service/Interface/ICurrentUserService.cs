@@ -9,5 +9,7 @@ namespace HRMS.Service.Interface
         Task<string?> GetUsernameAsync();
 
         Task<int?> GetUserIdAsync();
+
+        Task<int?> GetEmployeeIdAsync();
     }
 }

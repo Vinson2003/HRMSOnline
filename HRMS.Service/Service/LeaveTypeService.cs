@@ -34,7 +34,7 @@ namespace HRMS.Service.Service
                 ["Id"] = leaveType => leaveType.Id,
                 ["TypeName"] = leaveType => leaveType.TypeName,
                 ["RequiresAttachment"] = leaveType => leaveType.RequiresAttachment,
-                ["DeductAnnualBalance"] = leaveType => leaveType.DeductsAnnualBalance,
+                ["DeductsAnnualBalance"] = leaveType => leaveType.DeductsAnnualBalance,
                 ["Created"] = leaveType => leaveType.Created,
                 ["CreatedBy"] = leaveType => leaveType.CreatedBy
             };
