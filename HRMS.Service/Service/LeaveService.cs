@@ -13,15 +13,49 @@ namespace HRMS.Service.Service
         private readonly HRMSContext _context = context;
         private readonly ICurrentUserService _currentUser = currentUser;
 
-        // Calculates the total working days between two dates, excluding weekends.
+        // Days of the employee's pending requests whose leave type deducts the annual balance
+        private async Task<int> GetPendingDeductingDaysAsync(int employeeId)
+        {
+            return await _context.TrxLeaveRequests
+                .Where(x => x.EmployeeId == employeeId && x.Status == Const.STATUS_PENDING &&
+                            !x.IsDeleted && x.LeaveType.DeductsAnnualBalance)
+                .SumAsync(x => (int?)x.TotalDays) ?? 0;
+        }
+
+        // Gets the current employee's available annual leave balance.
+        public async Task<int> GetLeaveBalanceAsync()
+        {
+            var employeeId = await _currentUser.GetEmployeeIdAsync();
+
+            if (employeeId == null)
+                return 0;
+
+            var employee = await _context.MstEmployees.FirstOrDefaultAsync(x => x.Id == employeeId.Value);
+
+            if (employee is null)
+                return 0;
+
+            // Subtract pending leave days from the annual leave balance.
+            return employee.AnnualLeaveBalance - await GetPendingDeductingDaysAsync(employeeId.Value);
+        }
+
+        // Calculates the total working days within the given date range.
+        public int CalculateWorkingDays(DateOnly startDate, DateOnly endDate)
+        {
+            // Return 0 if the date range is invalid or exceeds 365 days.
+            if (endDate < startDate || endDate.DayNumber - startDate.DayNumber > 364)
+                return 0;
+
+            return CalculateTotalDays(startDate, endDate);
+        }
+
+        // Counts weekdays, excluding Saturdays and Sundays.
         public static int CalculateTotalDays(DateOnly startDate, DateOnly endDate)
         {
             int totalDays = 0;
 
-            // Loop through each date in the given range.
             for (var date = startDate; date <= endDate; date = date.AddDays(1))
             {
-                // Count only weekdays (Monday to Friday).
                 if (date.DayOfWeek != DayOfWeek.Saturday && date.DayOfWeek != DayOfWeek.Sunday)
                 {
                     totalDays++;
@@ -31,31 +65,32 @@ namespace HRMS.Service.Service
             return totalDays;
         }
 
+        // Checks whether the employee has enough annual leave balance.
         private async Task<bool> ValidateAnnualLeaveBalance(int employeeId, int requestedDays, bool deductsAnnualBalance)
         {
-            // Skip balance validation if the leave type does not deduct annual leave.
+            // Skip validation if the leave type does not deduct annual leave.
             if (!deductsAnnualBalance)
                 return true;
 
+            // Get the employee's information.
             var employee = await _context.MstEmployees.FirstOrDefaultAsync(x => x.Id == employeeId);
 
             if (employee is null)
                 return false;
 
-            var pendingDays = await _context.TrxLeaveRequests.Where(x =>
-                x.EmployeeId == employeeId && x.Status == Const.STATUS_PENDING &&
-                !x.IsDeleted && x.LeaveType.DeductsAnnualBalance)
-                .SumAsync(x => (int?)x.TotalDays) ?? 0;
+            // Calculate the available annual leave balance.
+            var availableBalance = employee.AnnualLeaveBalance - await GetPendingDeductingDaysAsync(employeeId);
 
-            var availableBalance = employee.AnnualLeaveBalance - pendingDays;
-
+            // Check whether the balance is enough for the requested days.
             return availableBalance >= requestedDays;
         }
 
+        // Checks whether the requested dates overlap with existing leave requests.
         private async Task<bool> ValidateLeaveOverlap(int employeeId, DateOnly startDate, DateOnly endDate)
         {
             return await _context.TrxLeaveRequests.AnyAsync(x =>
-                x.EmployeeId == employeeId && !x.IsDeleted && (x.Status == Const.STATUS_PENDING || x.Status == Const.STATUS_APPROVED) &&
+                x.EmployeeId == employeeId && !x.IsDeleted && 
+                (x.Status == Const.STATUS_PENDING || x.Status == Const.STATUS_APPROVED) &&
                 x.StartDate <= endDate && x.EndDate >= startDate);
         }
 
@@ -73,18 +108,18 @@ namespace HRMS.Service.Service
                 return response;
             }
 
+            if (request.StartDate == default || request.EndDate == default)
+            {
+                response.Result = false;
+                response.Message = "Start date and end date are required.";
+                return response;
+            }
+
             // Checking for valid date
             if (request.StartDate < DateOnly.FromDateTime(DateTime.Today))
             {
                 response.Result = false;
                 response.Message = "Start date cannot be in the past.";
-                return response;
-            }
-
-            if (request.StartDate == default || request.EndDate == default)
-            {
-                response.Result = false;
-                response.Message = "Start date and end date are required.";
                 return response;
             }
 
@@ -118,7 +153,7 @@ namespace HRMS.Service.Service
                 return response;
             }
 
-            // validate leave type
+            // Validate leave type
             var leaveType = await _context.MstLeaveTypes.FirstOrDefaultAsync(
                 x => x.Id == request.LeaveTypeId && !x.IsDeleted);
 
@@ -186,7 +221,7 @@ namespace HRMS.Service.Service
                 AttachmentPath = request.AttachmentPath,
                 Status = Const.STATUS_PENDING,
                 RequestDate = DateTime.UtcNow,
-                Created = DateTime.Now,
+                Created = DateTime.UtcNow,
                 CreatedBy = await _currentUser.GetUsernameAsync()
             };
 

@@ -1,6 +1,7 @@
 using HRMS.Components;
 using HRMS.Data.Context;
 using HRMS.Data.Entity;
+using HRMS.Files.HRMS.Files;
 using HRMS.Security;
 using HRMS.Service.Interface;
 using HRMS.Service.Service;
@@ -34,6 +35,8 @@ builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 builder.Services.AddScoped<IDialogService, DialogService>();
 
 builder.Services.AddScoped<IPasswordHasher<MstUser>, PasswordHasher<MstUser>>();
+
+builder.Services.AddScoped<IAttachmentStorage, AttachmentStorage>();
 
 // Configure cookie-based authentication and session settings.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

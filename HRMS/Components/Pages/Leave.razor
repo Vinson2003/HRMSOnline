@@ -1,9 +1,208 @@
 ﻿@page "/leave"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@using HRMS.Files.HRMS.Files
+@using HRMS.LIB
+@using HRMS.Service.Base
+@using HRMS.Service.Interface
+@using HRMS.Service.Models
+@inject ILeaveService LeaveService
+@inject ILeaveTypeService LeaveTypeService
+@inject IAttachmentStorage AttachmentStorage
+@inject IDialogService Dialog
 
-<PageTitle>Leave Management</PageTitle>
+<PageTitle>Request Leave</PageTitle>
 
+<div class="mt-2" style="max-width: 640px;">
+    <h4>Request Leave</h4>
 
+    <div class="alert alert-info">
+        Remaining annual leave balance: <strong>@balance day(s)</strong>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+
+    <div class="mb-3">
+        <label class="form-label fw-bold">Leave Type</label>
+        <select class="form-select" @bind="leaveTypeId" @bind:after="OnLeaveTypeChanged">
+            <option value="0">-- Select leave type --</option>
+            @foreach (var type in leaveTypes)
+            {
+                <option value="@type.Id">@type.TypeName</option>
+            }
+        </select>
+        @if (selectedType is not null)
+        {
+            <div class="form-text">
+                @(selectedType.RequiresAttachment ? "Attachment is required." : "No attachment needed.")
+                @(selectedType.DeductsAnnualBalance ? "Deducted from your annual leave balance." : "Not deducted from your annual leave balance.")
+            </div>
+        }
+    </div>
+
+    <div class="row">
+        <div class="col-md-6 mb-3">
+            <label class="form-label fw-bold">Start Date</label>
+            <input type="date" class="form-control" min="@todayText" @bind="startDate" @bind:after="UpdateWorkingDays" />
+        </div>
+        <div class="col-md-6 mb-3">
+            <label class="form-label fw-bold">End Date</label>
+            <input type="date" class="form-control" min="@todayText" @bind="endDate" @bind:after="UpdateWorkingDays" />
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <div class="form-text">
+            Working days (weekends excluded): <strong>@workingDays</strong>
+            @if (workingDays > 0 && selectedType?.DeductsAnnualBalance == true)
+            {
+                <span> | Balance after this request: <strong>@(balance - workingDays)</strong></span>
+            }
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label fw-bold">Reason</label>
+        <textarea class="form-control" rows="3" maxlength="500" @bind="reason"></textarea>
+    </div>
+
+    @if (selectedType?.RequiresAttachment == true)
+    {
+        <div class="mb-3">
+            <label class="form-label fw-bold">Attachment</label>
+            <InputFile @key="fileInputKey" class="form-control" accept=".pdf,.jpg,.jpeg,.png" OnChange="OnFileSelected" />
+            <div class="form-text">PDF, JPG or PNG, maximum 2 MB.</div>
+        </div>
+    }
+
+    <button class="btn btn-primary" @onclick="SubmitAsync" disabled="@isSubmitting">Submit Request</button>
+</div>
 
 @code {
+    private List<LeaveTypeList> leaveTypes = new();
+    private LeaveTypeList? selectedType;
 
+    private int balance;
+    private int leaveTypeId;
+    private DateOnly today = DateOnly.FromDateTime(DateTime.Today);
+    private DateOnly startDate;
+    private DateOnly endDate;
+    private int workingDays;
+    private string reason = string.Empty;
+
+    private IBrowserFile? selectedFile;
+    private Guid fileInputKey = Guid.NewGuid();
+
+    private string errorMessage = string.Empty;
+    private bool isSubmitting;
+
+    private string todayText => today.ToString("yyyy-MM-dd");
+
+    // Initialize the component by loading leave types and the user's leave balance
+    protected override async Task OnInitializedAsync()
+    {
+        startDate = today;
+        endDate = today;
+
+        var paging = new BasePaging { Start = 0, Length = 1000, Column = "TypeName", SortBy = Const.PAGING_SORT_ASC };
+        leaveTypes = (await LeaveTypeService.LeaveTypeListAsync(paging)).Result ?? new();
+
+        balance = await LeaveService.GetLeaveBalanceAsync();
+        UpdateWorkingDays();
+    }
+
+    // When the leave type selection changes, update the selected type and reset the file input if necessary
+    private void OnLeaveTypeChanged()
+    {
+        selectedType = leaveTypes.FirstOrDefault(x => x.Id == leaveTypeId);
+
+        // A leave type without attachment must not keep a previously chosen file
+        selectedFile = null;
+        fileInputKey = Guid.NewGuid();
+    }
+
+    // Update the working days based on the selected start and end dates
+    private void UpdateWorkingDays()
+    {
+        workingDays = LeaveService.CalculateWorkingDays(startDate, endDate);
+    }
+
+    // Handle file selection from the InputFile component
+    private void OnFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+    }
+
+    // Submit the leave request, including saving the attachment if required
+    private async Task SubmitAsync()
+    {
+        if (isSubmitting)
+        {
+            return;
+        }
+
+        errorMessage = string.Empty;
+        isSubmitting = true;
+
+        try
+        {
+            string? attachmentPath = null;
+
+            // Save the file first, so its path can be stored with the request
+            if (selectedType?.RequiresAttachment == true && selectedFile is not null)
+            {
+                var saved = await AttachmentStorage.SaveAsync(selectedFile);
+
+                if (saved.Error is not null)
+                {
+                    errorMessage = saved.Error;
+                    return;
+                }
+
+                attachmentPath = saved.Path;
+            }
+
+            var response = await LeaveService.CreateLeaveAsync(new CreateLeave
+            {
+                LeaveTypeId = leaveTypeId,
+                StartDate = startDate,
+                EndDate = endDate,
+                Reason = reason,
+                AttachmentPath = attachmentPath
+            });
+
+            if (!response.Result)
+            {
+                // The request was rejected: do not leave an orphan file on disk
+                AttachmentStorage.Delete(attachmentPath);
+                errorMessage = response.Message ?? "Failed to submit leave request.";
+                return;
+            }
+
+            await Dialog.AlertAsync(response.Message);
+            await ResetFormAsync();
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    // Reset the form to its initial state after a successful submission
+    private async Task ResetFormAsync()
+    {
+        leaveTypeId = 0;
+        selectedType = null;
+        startDate = today;
+        endDate = today;
+        reason = string.Empty;
+        selectedFile = null;
+        fileInputKey = Guid.NewGuid();
+
+        UpdateWorkingDays();
+        balance = await LeaveService.GetLeaveBalanceAsync();
+    }
 }

@@ -9,5 +9,9 @@ namespace HRMS.Service.Interface
     public interface ILeaveService
     {
         Task<BaseResponse<bool>> CreateLeaveAsync(CreateLeave request);
+
+        Task<int> GetLeaveBalanceAsync();
+
+        int CalculateWorkingDays(DateOnly startDate, DateOnly endDate);
     }
 }

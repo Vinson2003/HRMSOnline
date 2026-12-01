@@ -6,7 +6,29 @@ namespace HRMS.Service.Models
 {
     public class LeaveList
     {
+        public int Id { get; set; }
 
+        public int EmployeeId { get; set; }
+
+        public int LeaveTypeId { get; set; }
+
+        public DateOnly StartDate { get; set; }
+
+        public DateOnly EndDate { get; set; }
+
+        public int TotalDays { get; set; }
+
+        public string Reason { get; set; } = null!;
+
+        public string? AttachmentPath { get; set; }
+
+        public string Status { get; set; } = null!;
+
+        public DateTime RequestDate { get; set; }
+
+        public DateTime Created { get; set; }
+
+        public string? CreatedBy { get; set; }
     }
 
     public class CreateLeave
