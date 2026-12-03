@@ -1,5 +1,4 @@
-﻿@using HRMS.Service.Base
-@using HRMS.Service.Interface
+﻿@using HRMS.Service.Interface
 @using HRMS.Service.Models
 @inject ILeaveTypeService LeaveTypeService
 
@@ -63,7 +62,6 @@
     public void CloseModal()
     {
         IsVisible = false;
-        StateHasChanged();
     }
 
     // leaveType == null -> Add, otherwise Edit
