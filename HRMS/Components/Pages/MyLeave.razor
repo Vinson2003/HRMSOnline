@@ -1,11 +1,169 @@
 ﻿@page "/myleave"
 @attribute [Authorize]
 @rendermode InteractiveServer
+@using HRMS.LIB
+@using HRMS.Service.Base
+@using HRMS.Service.Interface
+@using HRMS.Service.Models
+@inject ILeaveService LeaveService
+@inject IDialogService Dialog
 
 <PageTitle>My Leave</PageTitle>
 
-<h3>MyLeave</h3>
+<div class="mt-2">
+    <h4>My Leave</h4>
+
+    <div class="d-flex justify-content-between align-items-center mb-3 mt-2">
+        <div class="alert alert-info mb-0 py-2">
+            Remaining annual leave balance: <strong>@balance day(s)</strong>
+        </div>
+        <a class="btn btn-primary" href="leave">Request Leave</a>
+    </div>
+
+    <table class="table table-striped table-bordered table-hover">
+        <thead class="table-dark">
+            <tr>
+                <th>No</th>
+                <th>Leave Type</th>
+                <th>Date Range</th>
+                <th>Days</th>
+                <th>Submitted On</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (leaveList.Any())
+            {
+                @foreach (var (leave, index) in leaveList.Select((l, i) => (l, i)))
+                {
+                    <tr>
+                        <td>@(paging.Start + index + 1)</td>
+                        <td>@leave.LeaveTypeName</td>
+                        <td>@($"{leave.StartDate:dd MMM yyyy} - {leave.EndDate:dd MMM yyyy}")</td>
+                        <td>@leave.TotalDays</td>
+                        <td>@leave.RequestDate.ToString("dd MMM yyyy")</td>
+                        <td><span class="badge @StatusBadge(leave.Status)">@leave.Status</span></td>
+                        <td>
+                            @if (leave.Status == Const.STATUS_PENDING)
+                            {
+                                <button class="btn btn-sm btn-danger" @onclick="() => CancelLeaveAsync(leave.Id)">Cancel</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+            else
+            {
+                <tr>
+                    <td colspan="6" class="text-center">You have no leave requests yet.</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="d-flex justify-content-between align-items-center mt-3">
+        <div>
+            Showing data @(TotalData == 0 ? 0 : paging.Start + 1) to @Math.Min(paging.Start + paging.Length, TotalData) out of a total of @TotalData leave request.
+        </div>
+        <nav>
+            <ul class="pagination mb-0">
+                <li class="page-item @(CurrentPage == 1 ? "disabled" : "")">
+                    <button class="page-link" @onclick="PreviousPageAsync">Previous</button>
+                </li>
+
+                @for (int i = 1; i <= TotalPages; i++)
+                {
+                    int pageNumber = i;
+                    <li class="page-item @(CurrentPage == pageNumber ? "active" : "")">
+                        <button class="page-link" @onclick="() => GoToPageAsync(pageNumber)">@pageNumber</button>
+                    </li>
+                }
+
+                <li class="page-item @(CurrentPage >= TotalPages ? "disabled" : "")">
+                    <button class="page-link" @onclick="NextPageAsync">Next</button>
+                </li>
+            </ul>
+        </nav>
+    </div>
+</div>
 
 @code {
+    private List<LeaveList> leaveList = new();
+    private BasePaging paging = new BasePaging { Start = 0, Length = 10, Column = "RequestDate", SortBy = Const.PAGING_SORT_DESC };
 
+    private int balance;
+    private int TotalData = 0;
+
+    private int TotalPages => (int)Math.Ceiling((double)TotalData / paging.Length);
+    private int CurrentPage => (paging.Start / paging.Length) + 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        balance = await LeaveService.GetLeaveBalanceAsync();
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        var response = await LeaveService.MyLeaveListAsync(paging);
+
+        leaveList = response.Result ?? [];
+        TotalData = response.Total;
+
+        // If the current page has no data and it's not the first page, go back one page
+        if (!leaveList.Any() && paging.Start > 0)
+        {
+            paging.Start -= paging.Length;
+            await LoadDataAsync();
+        }
+    }
+
+    private static string StatusBadge(string status)
+    {
+        if (status == Const.STATUS_PENDING) return "bg-warning text-dark";
+        if (status == Const.STATUS_APPROVED) return "bg-success";
+        if (status == Const.STATUS_REJECTED) return "bg-danger";
+        return "bg-secondary";
+    }
+
+    private async Task CancelLeaveAsync(int leaveId)
+    {
+        var confirm = await Dialog.ConfirmAsync("Are you sure you want to cancel this leave request?");
+        if (confirm)
+        {
+            var response = await LeaveService.CancelLeaveAsync(leaveId);
+            if (response.Result)
+            {
+                await LoadDataAsync();
+                return;
+            }
+            else
+            {
+                await Dialog.AlertAsync("Failed to cancel the leave request. Please try again.");
+            }
+        }
+    }
+
+    private async Task PreviousPageAsync()
+    {
+        if (CurrentPage <= 1) return;
+
+        paging.Start -= paging.Length;
+        await LoadDataAsync();
+    }
+
+    private async Task NextPageAsync()
+    {
+        if (CurrentPage >= TotalPages) return;
+
+        paging.Start += paging.Length;
+        await LoadDataAsync();
+    }
+
+    private async Task GoToPageAsync(int pageNumber)
+    {
+        paging.Start = (pageNumber - 1) * paging.Length;
+        await LoadDataAsync();
+    }
 }

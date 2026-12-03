@@ -13,5 +13,9 @@ namespace HRMS.Service.Interface
         Task<int> GetLeaveBalanceAsync();
 
         int CalculateWorkingDays(DateOnly startDate, DateOnly endDate);
+
+        Task<BaseResponse<List<LeaveList>>> MyLeaveListAsync(BasePaging paging);
+
+        Task<BaseResponse<bool>> CancelLeaveAsync(int leaveRequestId);
     }
 }

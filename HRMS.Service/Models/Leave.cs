@@ -12,6 +12,8 @@ namespace HRMS.Service.Models
 
         public int LeaveTypeId { get; set; }
 
+        public string LeaveTypeName { get; set; } = null!;
+
         public DateOnly StartDate { get; set; }
 
         public DateOnly EndDate { get; set; }

@@ -5,6 +5,7 @@ using HRMS.Service.Base;
 using HRMS.Service.Interface;
 using HRMS.Service.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
 
 namespace HRMS.Service.Service
 {
@@ -230,6 +231,109 @@ namespace HRMS.Service.Service
 
             response.Result = true;
             response.Message = "Leave request submitted successfully.";
+            return response;
+        }
+
+        // Retrieves the list of leave requests for the currently logged-in employee.
+        public async Task<BaseResponse<List<LeaveList>>> MyLeaveListAsync(BasePaging paging)
+        {
+            var response = new BaseResponse<List<LeaveList>>();
+
+            var employeeId = await _currentUser.GetEmployeeIdAsync();
+
+            if (employeeId == null)
+            {
+                response.Message = "Employee information not found.";
+                return response;
+            }
+
+            // Only the requests of the signed-in employee
+            var leaves = _context.TrxLeaveRequests
+                .Where(x => x.EmployeeId == employeeId.Value && !x.IsDeleted)
+                .Select(x => new LeaveList
+                {
+                    Id = x.Id,
+                    EmployeeId = x.EmployeeId,
+                    LeaveTypeId = x.LeaveTypeId,
+                    LeaveTypeName = x.LeaveType.TypeName,
+                    StartDate = x.StartDate,
+                    EndDate = x.EndDate,
+                    TotalDays = x.TotalDays,
+                    Reason = x.Reason,
+                    AttachmentPath = x.AttachmentPath,
+                    Status = x.Status,
+                    RequestDate = x.RequestDate
+                });
+
+            var columnMappings = new Dictionary<string, Expression<Func<LeaveList, object?>>>
+            {
+                ["Id"] = leave => leave.Id,
+                ["LeaveTypeName"] = leave => leave.LeaveTypeName,
+                ["StartDate"] = leave => leave.StartDate,
+                ["TotalDays"] = leave => leave.TotalDays,
+                ["Status"] = leave => leave.Status,
+                ["RequestDate"] = leave => leave.RequestDate
+            };
+
+            if (paging.Column is not null && columnMappings.TryGetValue(paging.Column, out var keySelector))
+            {
+                leaves = paging.SortBy == Const.PAGING_SORT_ASC ? leaves.OrderBy(keySelector) : leaves.OrderByDescending(keySelector);
+            }
+            else
+            {
+                // Default order: newest request first
+                leaves = leaves.OrderByDescending(x => x.RequestDate).ThenByDescending(x => x.Id);
+            }
+
+            var total = await leaves.CountAsync();
+            var result = await leaves.Skip(paging.Start).Take(paging.Length).ToListAsync();
+
+            response.Total = total;
+            response.Result = result;
+            return response;
+        }
+
+        // Deletes a leave request for the currently logged-in employee.
+        public async Task<BaseResponse<bool>> CancelLeaveAsync(int leaveRequestId)
+        {
+            var response = new BaseResponse<bool>();
+
+            var employeeId = await _currentUser.GetEmployeeIdAsync();
+
+            if (employeeId == null)
+            {
+                response.Result = false;
+                response.Message = "Employee information not found.";
+                return response;
+            }
+
+            var leaveRequest = await _context.TrxLeaveRequests.FirstOrDefaultAsync(
+                x => x.Id == leaveRequestId && x.EmployeeId == employeeId.Value && !x.IsDeleted);
+
+            if (leaveRequest is null)
+            {
+                response.Result = false;
+                response.Message = "Leave request not found.";
+                return response;
+            }
+
+            // Only allow deletion of pending requests
+            if (leaveRequest.Status != Const.STATUS_PENDING)
+            {
+                response.Result = false;
+                response.Message = "Only pending leave requests can be cancelled.";
+                return response;
+            }
+
+            leaveRequest.IsDeleted = true;
+            leaveRequest.Status = Const.STATUS_CANCELLED;
+            leaveRequest.Updated = DateTime.UtcNow;
+            leaveRequest.UpdatedBy = await _currentUser.GetUsernameAsync();
+
+            await _context.SaveChangesAsync();
+
+            response.Result = true;
+            response.Message = "Leave request cancelled successfully.";
             return response;
         }
     }
