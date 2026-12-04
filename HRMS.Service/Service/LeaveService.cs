@@ -317,7 +317,7 @@ namespace HRMS.Service.Service
                 return response;
             }
 
-            // Only allow deletion of pending requests
+            // Only pending requests can be cancelled
             if (leaveRequest.Status != Const.STATUS_PENDING)
             {
                 response.Result = false;
@@ -325,7 +325,6 @@ namespace HRMS.Service.Service
                 return response;
             }
 
-            leaveRequest.IsDeleted = true;
             leaveRequest.Status = Const.STATUS_CANCELLED;
             leaveRequest.Updated = DateTime.UtcNow;
             leaveRequest.UpdatedBy = await _currentUser.GetUsernameAsync();

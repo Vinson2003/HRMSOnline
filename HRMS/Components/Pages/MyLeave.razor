@@ -56,7 +56,7 @@
             else
             {
                 <tr>
-                    <td colspan="6" class="text-center">You have no leave requests yet.</td>
+                    <td colspan="7" class="text-center">You have no leave requests yet.</td>
                 </tr>
             }
         </tbody>
@@ -124,25 +124,30 @@
         if (status == Const.STATUS_PENDING) return "bg-warning text-dark";
         if (status == Const.STATUS_APPROVED) return "bg-success";
         if (status == Const.STATUS_REJECTED) return "bg-danger";
-        return "bg-secondary";
+        if (status == Const.STATUS_CANCELLED) return "bg-secondary";
+        return "bg-light text-dark";
     }
 
     private async Task CancelLeaveAsync(int leaveId)
     {
-        var confirm = await Dialog.ConfirmAsync("Are you sure you want to cancel this leave request?");
-        if (confirm)
+        var confirmed = await Dialog.ConfirmAsync("Are you sure you want to cancel this leave request?");
+
+        if (!confirmed) 
+            return;
+
+        var response = await LeaveService.CancelLeaveAsync(leaveId);
+
+        if (response.Result)
         {
-            var response = await LeaveService.CancelLeaveAsync(leaveId);
-            if (response.Result)
-            {
-                await LoadDataAsync();
-                return;
-            }
-            else
-            {
-                await Dialog.AlertAsync("Failed to cancel the leave request. Please try again.");
-            }
+            balance = await LeaveService.GetLeaveBalanceAsync();
+            await LoadDataAsync();
+
+            await Dialog.AlertAsync(response.Message);
+
+            return;
         }
+
+        await Dialog.AlertAsync(response.Message);
     }
 
     private async Task PreviousPageAsync()
