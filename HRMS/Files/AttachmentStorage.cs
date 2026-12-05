@@ -9,6 +9,8 @@
             Task<(string? Path, string? Error)> SaveAsync(IBrowserFile file);
 
             void Delete(string? relativePath);
+
+            string? GetFullPath(string? fileName);
         }
 
         public class AttachmentStorage(IWebHostEnvironment environment) : IAttachmentStorage
@@ -61,6 +63,19 @@
                 {
                     File.Delete(fullPath);
                 }
+            }
+
+            public string? GetFullPath(string? fileName)
+            {
+                if (string.IsNullOrWhiteSpace(fileName))
+                {
+                    return null;
+                }
+
+                // GetFileName strips any folder part, so the path cannot leave the upload folder
+                var fullPath = Path.Combine(UploadFolder, Path.GetFileName(fileName));
+
+                return File.Exists(fullPath) ? fullPath : null;
             }
         }
     }

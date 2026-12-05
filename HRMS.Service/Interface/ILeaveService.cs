@@ -17,5 +17,7 @@ namespace HRMS.Service.Interface
         Task<BaseResponse<List<LeaveList>>> MyLeaveListAsync(BasePaging paging);
 
         Task<BaseResponse<bool>> CancelLeaveAsync(int leaveRequestId);
+
+        Task<string?> GetAttachmentFileNameAsync(int leaveId, int employeeId, bool canViewAll);
     }
 }

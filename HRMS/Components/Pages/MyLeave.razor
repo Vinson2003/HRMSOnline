@@ -49,6 +49,10 @@
                             {
                                 <button class="btn btn-sm btn-danger" @onclick="() => CancelLeaveAsync(leave.Id)">Cancel</button>
                             }
+                            @if (!string.IsNullOrEmpty(leave.AttachmentPath))
+                            {
+                                <a class="btn btn-sm btn-outline-secondary me-2" href="@($"leave/attachment/{leave.Id}")" target="_blank" rel="noopener">View</a>
+                            }
                         </td>
                     </tr>
                 }

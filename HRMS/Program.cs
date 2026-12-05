@@ -2,6 +2,7 @@ using HRMS.Components;
 using HRMS.Data.Context;
 using HRMS.Data.Entity;
 using HRMS.Files.HRMS.Files;
+using HRMS.LIB;
 using HRMS.Security;
 using HRMS.Service.Interface;
 using HRMS.Service.Service;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -150,6 +152,36 @@ app.MapPost("/account/logout", async (HttpContext context, IAntiforgery antiforg
 
     return Results.LocalRedirect("/login");
 
+}).RequireAuthorization();
+
+// Endpoint to retrieve leave attachment files
+app.MapGet("/leave/attachment/{id:int}", async (int id, HttpContext context, ILeaveService leaveService, IAttachmentStorage storage) =>
+{
+    // Read the signed-in user straight from the cookie
+    if (!int.TryParse(context.User.FindFirstValue("EmployeeId"), out var employeeId))
+    {
+        return Results.NotFound();
+    }
+
+    var canViewAll = context.User.IsInRole(Const.ADMIN_ROLE) || context.User.IsInRole(Const.HR_ROLE);
+
+    var fileName = await leaveService.GetAttachmentFileNameAsync(id, employeeId, canViewAll);
+    var fullPath = storage.GetFullPath(fileName);
+
+    if (fullPath is null)
+    {
+        return Results.NotFound();
+    }
+
+    if (!new FileExtensionContentTypeProvider().TryGetContentType(fullPath, out var contentType))
+    {
+        contentType = "application/octet-stream";
+    }
+
+    // Open the file in the browser, but never let the browser guess another type
+    context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+
+    return Results.File(fullPath, contentType);
 }).RequireAuthorization();
 
 // Map static assets and configure the Blazor Interactive Server application.

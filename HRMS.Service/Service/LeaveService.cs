@@ -335,5 +335,15 @@ namespace HRMS.Service.Service
             response.Message = "Leave request cancelled successfully.";
             return response;
         }
+
+        // Returns the stored file name only when the caller may see this attachment, otherwise null
+        public async Task<string?> GetAttachmentFileNameAsync(int leaveId, int employeeId, bool canViewAll)
+        {
+            return await _context.TrxLeaveRequests
+                .Where(x => x.Id == leaveId && !x.IsDeleted && x.AttachmentPath != null
+                            && (canViewAll || x.EmployeeId == employeeId))
+                .Select(x => x.AttachmentPath)
+                .FirstOrDefaultAsync();
+        }
     }
 }
