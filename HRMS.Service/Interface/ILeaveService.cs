@@ -19,5 +19,12 @@ namespace HRMS.Service.Interface
         Task<BaseResponse<bool>> CancelLeaveAsync(int leaveRequestId);
 
         Task<string?> GetAttachmentFileNameAsync(int leaveId, int employeeId, bool canViewAll);
+
+
+        Task<BaseResponse<List<LeaveList>>> PendingApprovalListAsync(BasePaging paging);
+
+        Task<BaseResponse<bool>> ApproveLeaveAsync(int leaveRequestId, string? remarks);
+
+        Task<BaseResponse<bool>> RejectLeaveAsync(int leaveRequestId, string? remarks);
     }
 }

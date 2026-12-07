@@ -345,5 +345,183 @@ namespace HRMS.Service.Service
                 .Select(x => x.AttachmentPath)
                 .FirstOrDefaultAsync();
         }
+
+
+        // Admin and HR can decide on every request; a Manager only on direct reports
+        private async Task<bool> CanDecideAllAsync()
+        {
+            return await _currentUser.IsInRoleAsync(Const.ADMIN_ROLE) || await _currentUser.IsInRoleAsync(Const.HR_ROLE);
+        }
+
+        public async Task<BaseResponse<List<LeaveList>>> PendingApprovalListAsync(BasePaging paging)
+        {
+            var response = new BaseResponse<List<LeaveList>>();
+
+            var approverId = await _currentUser.GetEmployeeIdAsync();
+
+            if (approverId == null)
+            {
+                response.Message = "Employee information not found.";
+                return response;
+            }
+
+            var canDecideAll = await CanDecideAllAsync();
+
+            var leaves = _context.TrxLeaveRequests
+                .Where(x => !x.IsDeleted && x.Status == Const.STATUS_PENDING
+                            && x.EmployeeId != approverId.Value     // never your own request
+                            && (canDecideAll || x.Employee.ManagerId == approverId.Value))
+                .Select(x => new LeaveList
+                {
+                    Id = x.Id,
+                    EmployeeId = x.EmployeeId,
+                    EmployeeName = x.Employee.FullName,
+                    LeaveTypeId = x.LeaveTypeId,
+                    LeaveTypeName = x.LeaveType.TypeName,
+                    StartDate = x.StartDate,
+                    EndDate = x.EndDate,
+                    TotalDays = x.TotalDays,
+                    Reason = x.Reason,
+                    AttachmentPath = x.AttachmentPath,
+                    Status = x.Status,
+                    RequestDate = x.RequestDate
+                });
+
+            var columnMappings = new Dictionary<string, Expression<Func<LeaveList, object?>>>
+            {
+                ["Id"] = leave => leave.Id,
+                ["EmployeeName"] = leave => leave.EmployeeName,
+                ["LeaveTypeName"] = leave => leave.LeaveTypeName,
+                ["StartDate"] = leave => leave.StartDate,
+                ["TotalDays"] = leave => leave.TotalDays,
+                ["RequestDate"] = leave => leave.RequestDate
+            };
+
+            if (paging.Column is not null && columnMappings.TryGetValue(paging.Column, out var keySelector))
+            {
+                leaves = paging.SortBy == Const.PAGING_SORT_ASC ? leaves.OrderBy(keySelector) : leaves.OrderByDescending(keySelector);
+            }
+            else
+            {
+                // Oldest request first
+                leaves = leaves.OrderBy(x => x.RequestDate).ThenBy(x => x.Id);
+            }
+
+            response.Total = await leaves.CountAsync();
+            response.Result = await leaves.Skip(paging.Start).Take(paging.Length).ToListAsync();
+            return response;
+        }
+
+        public Task<BaseResponse<bool>> ApproveLeaveAsync(int leaveRequestId, string? remarks)
+            => DecideLeaveAsync(leaveRequestId, remarks, approve: true);
+
+        public Task<BaseResponse<bool>> RejectLeaveAsync(int leaveRequestId, string? remarks)
+            => DecideLeaveAsync(leaveRequestId, remarks, approve: false);
+
+        private async Task<BaseResponse<bool>> DecideLeaveAsync(int leaveRequestId, string? remarks, bool approve)
+        {
+            var response = new BaseResponse<bool>();
+
+            var approverId = await _currentUser.GetEmployeeIdAsync();
+
+            if (approverId == null)
+            {
+                response.Message = "Employee information not found.";
+                return response;
+            }
+
+            remarks = remarks?.Trim();
+
+            if (!approve && string.IsNullOrWhiteSpace(remarks))
+            {
+                response.Message = "Remarks are required when rejecting a leave request.";
+                return response;
+            }
+
+            if (remarks is { Length: > 255 })
+            {
+                response.Message = "Remarks cannot exceed 255 characters.";
+                return response;
+            }
+
+            var request = await _context.TrxLeaveRequests
+                .Include(x => x.Employee)
+                .Include(x => x.LeaveType)
+                .FirstOrDefaultAsync(x => x.Id == leaveRequestId && !x.IsDeleted);
+
+            // A request the user may not decide on is reported as "not found" so its existence is not revealed
+            var canDecide = request is not null
+                            && request.EmployeeId != approverId.Value
+                            && (await CanDecideAllAsync() || request.Employee.ManagerId == approverId.Value);
+
+            if (request is null || !canDecide)
+            {
+                response.Message = "Leave request not found.";
+                return response;
+            }
+
+            if (request.Status != Const.STATUS_PENDING)
+            {
+                response.Message = "This leave request has already been processed.";
+                return response;
+            }
+
+            var days = request.TotalDays;
+            var deductsBalance = approve && request.LeaveType.DeductsAnnualBalance;
+            var newStatus = approve ? Const.STATUS_APPROVED : Const.STATUS_REJECTED;
+            var username = await _currentUser.GetUsernameAsync();
+
+            // Everything below succeeds together or not at all (leaving the block without Commit rolls back)
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            // Only a request that is still Pending changes; exactly one row must be affected
+            var changed = await _context.TrxLeaveRequests
+                .Where(x => x.Id == leaveRequestId && x.Status == Const.STATUS_PENDING)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.Status, newStatus)
+                    .SetProperty(x => x.Updated, DateTime.UtcNow)
+                    .SetProperty(x => x.UpdatedBy, username));
+
+            if (changed != 1)
+            {
+                response.Message = "This leave request has already been processed.";
+                return response;
+            }
+
+            if (deductsBalance)
+            {
+                // Guarded update: the balance is only reduced when it still covers the days
+                var deducted = await _context.MstEmployees
+                    .Where(e => e.Id == request.EmployeeId && e.AnnualLeaveBalance >= days)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(e => e.AnnualLeaveBalance, e => e.AnnualLeaveBalance - days)
+                        .SetProperty(e => e.Updated, DateTime.UtcNow)
+                        .SetProperty(e => e.UpdatedBy, username));
+
+                if (deducted != 1)
+                {
+                    response.Message = "Insufficient annual leave balance.";
+                    return response;
+                }
+            }
+
+            _context.TrxLeaveApprovals.Add(new TrxLeaveApproval
+            {
+                LeaveRequestId = leaveRequestId,
+                ApproverId = approverId.Value,
+                ActionStatus = newStatus,
+                ActionDate = DateTime.UtcNow,
+                Remarks = remarks,
+                Created = DateTime.UtcNow,
+                CreatedBy = username
+            });
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            response.Result = true;
+            response.Message = approve ? "Leave request approved." : "Leave request rejected.";
+            return response;
+        }
     }
 }

@@ -62,6 +62,15 @@ namespace HRMS.Security
             return int.TryParse(employeeId, out var id) ? id : null;
         }
 
+        // Checks if the current user is in a specific role.
+        public async Task<bool> IsInRoleAsync(string role)
+        {
+            var state = await GetAuthenticationStateAsync();
+
+            // Return false if the role is null or empty.
+            return state.User.IsInRole(role);
+        }
+
         // Unsubscribes from authentication changes when the service is disposed.
         public void Dispose()
         {

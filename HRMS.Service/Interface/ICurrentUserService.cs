@@ -11,5 +11,7 @@ namespace HRMS.Service.Interface
         Task<int?> GetUserIdAsync();
 
         Task<int?> GetEmployeeIdAsync();
+
+        Task<bool> IsInRoleAsync(string role);
     }
 }
