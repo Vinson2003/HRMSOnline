@@ -33,6 +33,10 @@ namespace HRMS.Service.Models
         public DateTime Created { get; set; }
 
         public string? CreatedBy { get; set; }
+
+        public string ApproverName { get; set; } = null!;
+
+        public string? Remarks { get; set; }
     }
 
     public class CreateLeave

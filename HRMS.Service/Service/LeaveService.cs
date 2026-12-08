@@ -249,21 +249,29 @@ namespace HRMS.Service.Service
 
             // Only the requests of the signed-in employee
             var leaves = _context.TrxLeaveRequests
-                .Where(x => x.EmployeeId == employeeId.Value && !x.IsDeleted)
-                .Select(x => new LeaveList
-                {
-                    Id = x.Id,
-                    EmployeeId = x.EmployeeId,
-                    LeaveTypeId = x.LeaveTypeId,
-                    LeaveTypeName = x.LeaveType.TypeName,
-                    StartDate = x.StartDate,
-                    EndDate = x.EndDate,
-                    TotalDays = x.TotalDays,
-                    Reason = x.Reason,
-                    AttachmentPath = x.AttachmentPath,
-                    Status = x.Status,
-                    RequestDate = x.RequestDate
-                });
+            .Where(x => x.EmployeeId == employeeId.Value && !x.IsDeleted)
+            .Select(x => new LeaveList
+            {
+                Id = x.Id,
+                EmployeeId = x.EmployeeId,
+                LeaveTypeId = x.LeaveTypeId,
+                LeaveTypeName = x.LeaveType.TypeName,
+                StartDate = x.StartDate,
+                EndDate = x.EndDate,
+                TotalDays = x.TotalDays,
+                Reason = x.Reason,
+                AttachmentPath = x.AttachmentPath,
+                Status = x.Status,
+                RequestDate = x.RequestDate,
+
+                Remarks = x.TrxLeaveApprovals
+                    .OrderByDescending(a => a.ActionDate)
+                    .ThenByDescending(a => a.Id).Select(a => a.Remarks).FirstOrDefault(),
+
+                ApproverName = x.TrxLeaveApprovals
+                    .OrderByDescending(a => a.ActionDate)
+                    .ThenByDescending(a => a.Id).Select(a => a.Approver.FullName).FirstOrDefault() ?? string.Empty
+            });
 
             var columnMappings = new Dictionary<string, Expression<Func<LeaveList, object?>>>
             {
