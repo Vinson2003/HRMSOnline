@@ -341,7 +341,7 @@ namespace HRMS.Service.Service
         {
             return await _context.TrxLeaveRequests
                 .Where(x => x.Id == leaveId && !x.IsDeleted && x.AttachmentPath != null
-                            && (canViewAll || x.EmployeeId == employeeId))
+                            && (canViewAll || x.EmployeeId == employeeId || x.Employee.ManagerId == employeeId))
                 .Select(x => x.AttachmentPath)
                 .FirstOrDefaultAsync();
         }

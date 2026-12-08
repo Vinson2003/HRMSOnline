@@ -1,0 +1,109 @@
+﻿@using HRMS.Service.Interface
+@using HRMS.Service.Models
+@inject ILeaveService LeaveService
+
+@if (IsVisible)
+{
+    <div class="modal-backdrop fade show"></div>
+}
+
+<div class="modal fade @(IsVisible ? "show d-block" : "")" tabindex="1" role="dialog" data-bs-backdrop="static">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">@(isApprove ? "Approve Leave Request" : "Reject Leave Request")</h5>
+            </div>
+            <div class="modal-body">
+                @if (!string.IsNullOrEmpty(errorMessage))
+                {
+                    <div class="alert alert-danger mb-3">@errorMessage</div>
+                }
+
+                @if (leave is not null)
+                {
+                    <dl class="row mb-3">
+                        <dt class="col-sm-4">Employee</dt>
+                        <dd class="col-sm-8">@leave.EmployeeName</dd>
+                        <dt class="col-sm-4">Leave Type</dt>
+                        <dd class="col-sm-8">@leave.LeaveTypeName</dd>
+                        <dt class="col-sm-4">Date Range</dt>
+                        <dd class="col-sm-8">@($"{leave.StartDate:dd MMM yyyy} - {leave.EndDate:dd MMM yyyy}")</dd>
+                        <dt class="col-sm-4">Working Days</dt>
+                        <dd class="col-sm-8">@leave.TotalDays</dd>
+                        <dt class="col-sm-4">Reason</dt>
+                        <dd class="col-sm-8 text-break">@leave.Reason</dd>
+                    </dl>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Remarks @(isApprove ? "(optional)" : "(required)")</label>
+                    <textarea class="form-control" rows="3" maxlength="255" @bind="remarks"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                <button type="button" class="btn @(isApprove ? "btn-success" : "btn-danger")" @onclick="SubmitAsync" disabled="@isSubmitting">
+                    @(isApprove ? "Approve" : "Reject")
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public EventCallback OnSaveSuccess { get; set; }
+
+    private LeaveList? leave;
+    private bool isApprove;
+    private bool IsVisible;
+    private bool isSubmitting;
+    private string remarks = string.Empty;
+    private string errorMessage = string.Empty;
+
+    public void Show(LeaveList request, bool approve)
+    {
+        leave = request;
+        isApprove = approve;
+        remarks = string.Empty;
+        errorMessage = string.Empty;
+        IsVisible = true;
+        StateHasChanged();
+    }
+
+    public void CloseModal()
+    {
+        IsVisible = false;
+    }
+
+    private async Task SubmitAsync()
+    {
+        if (leave is null || isSubmitting)
+        {
+            return;
+        }
+
+        isSubmitting = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            var response = isApprove
+                ? await LeaveService.ApproveLeaveAsync(leave.Id, remarks)
+                : await LeaveService.RejectLeaveAsync(leave.Id, remarks);
+
+            if (!response.Result)
+            {
+                errorMessage = response.Message ?? "Failed to process the leave request.";
+                return;
+            }
+
+            IsVisible = false;
+            await OnSaveSuccess.InvokeAsync();
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
