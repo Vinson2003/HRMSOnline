@@ -361,24 +361,40 @@ namespace HRMS.Service.Service
             return await _currentUser.IsInRoleAsync(Const.ADMIN_ROLE) || await _currentUser.IsInRoleAsync(Const.HR_ROLE);
         }
 
+        // Builds the pending approval query for the current user.
+        private async Task<IQueryable<TrxLeaveRequest>> GetPendingApprovalQueryAsync()
+        {
+            var approverId = await _currentUser.GetEmployeeIdAsync();
+
+            if (approverId == null)
+                return _context.TrxLeaveRequests.Where(x => false);
+
+            var canDecideAll = await CanDecideAllAsync();
+            var isManager = await _currentUser.IsInRoleAsync(Const.MANAGER_ROLE);
+
+            // Only Manager, HR, and Admin can access pending approvals.
+            if (!canDecideAll && !isManager)
+                return _context.TrxLeaveRequests.Where(x => false);
+
+            return _context.TrxLeaveRequests.Where(x => !x.IsDeleted && x.Status == Const.STATUS_PENDING
+                    && x.EmployeeId != approverId.Value
+                    && (canDecideAll || x.Employee.ManagerId == approverId.Value));
+        }
+
+        // Counts pending requests the current user can decide.
+        public async Task<int> GetPendingApprovalCountAsync()
+        {
+            var query = await GetPendingApprovalQueryAsync();
+
+            return await query.CountAsync();
+        }
+
         public async Task<BaseResponse<List<LeaveList>>> PendingApprovalListAsync(BasePaging paging)
         {
             var response = new BaseResponse<List<LeaveList>>();
 
-            var approverId = await _currentUser.GetEmployeeIdAsync();
-
-            if (approverId == null)
-            {
-                response.Message = "Employee information not found.";
-                return response;
-            }
-
-            var canDecideAll = await CanDecideAllAsync();
-
-            var leaves = _context.TrxLeaveRequests
-                .Where(x => !x.IsDeleted && x.Status == Const.STATUS_PENDING
-                            && x.EmployeeId != approverId.Value     // never your own request
-                            && (canDecideAll || x.Employee.ManagerId == approverId.Value))
+            // Reuse the same query as the dashboard count.
+            var leaves = (await GetPendingApprovalQueryAsync())
                 .Select(x => new LeaveList
                 {
                     Id = x.Id,
@@ -411,18 +427,21 @@ namespace HRMS.Service.Service
             }
             else
             {
-                // Oldest request first
+                // Oldest request first.
                 leaves = leaves.OrderBy(x => x.RequestDate).ThenBy(x => x.Id);
             }
 
             response.Total = await leaves.CountAsync();
             response.Result = await leaves.Skip(paging.Start).Take(paging.Length).ToListAsync();
+
             return response;
         }
 
+        // Approves or rejects a leave request based on the provided parameters.
         public Task<BaseResponse<bool>> ApproveLeaveAsync(int leaveRequestId, string? remarks)
             => DecideLeaveAsync(leaveRequestId, remarks, approve: true);
 
+        // Rejects a leave request based on the provided parameters.
         public Task<BaseResponse<bool>> RejectLeaveAsync(int leaveRequestId, string? remarks)
             => DecideLeaveAsync(leaveRequestId, remarks, approve: false);
 
@@ -452,6 +471,7 @@ namespace HRMS.Service.Service
                 return response;
             }
 
+            // Retrieve the leave request and check if the current user can decide on it.
             var request = await _context.TrxLeaveRequests
                 .Include(x => x.Employee)
                 .Include(x => x.LeaveType)

@@ -15,6 +15,9 @@ namespace HRMS.Service.Models
         public int ApprovedDaysThisYear { get; set; }
 
         public NextLeave? NextLeave { get; set; }
+
+        // Null when the current user cannot access approval statistics.
+        public int? PendingApprovalCount { get; set; }
     }
 
     public class NextLeave

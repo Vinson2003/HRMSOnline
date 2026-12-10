@@ -61,6 +61,14 @@ namespace HRMS.Service.Service
                 })
                 .FirstOrDefaultAsync();
 
+            // Check whether the current user can access approval statistics.
+            var canViewApprovalCount =
+                await _currentUser.IsInRoleAsync(Const.MANAGER_ROLE) ||
+                await _currentUser.IsInRoleAsync(Const.HR_ROLE) ||
+                await _currentUser.IsInRoleAsync(Const.ADMIN_ROLE);
+
+            var pendingApprovalCount = canViewApprovalCount ? await _leaveService.GetPendingApprovalCountAsync() : (int?)null;
+
             // Populate the response with the dashboard data
             response.Result = new EmployeeDashboard
             {
@@ -68,7 +76,9 @@ namespace HRMS.Service.Service
                 Balance = await _leaveService.GetLeaveBalanceAsync(),
                 PendingCount = pendingCount,
                 ApprovedDaysThisYear = approvedDaysThisYear,
-                NextLeave = nextLeave
+                NextLeave = nextLeave,
+                // Show approval count only to authorized roles.
+                PendingApprovalCount = pendingApprovalCount
             };
 
             return response;

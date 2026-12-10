@@ -20,6 +20,7 @@ namespace HRMS.Service.Interface
 
         Task<string?> GetAttachmentFileNameAsync(int leaveId, int employeeId, bool canViewAll);
 
+        Task<int> GetPendingApprovalCountAsync();
 
         Task<BaseResponse<List<LeaveList>>> PendingApprovalListAsync(BasePaging paging);
 
