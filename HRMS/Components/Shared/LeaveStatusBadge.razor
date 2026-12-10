@@ -1,0 +1,13 @@
+﻿@using HRMS.LIB
+
+<span class="badge @CssClass">@Status</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Status { get; set; } = string.Empty;
+
+    private string CssClass =>
+        Status == Const.STATUS_PENDING ? "bg-warning text-dark" :
+        Status == Const.STATUS_APPROVED ? "bg-success" :
+        Status == Const.STATUS_REJECTED ? "bg-danger" : "bg-secondary";
+}

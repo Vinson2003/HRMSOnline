@@ -1,10 +1,11 @@
 ﻿@page "/"
-@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+@using HRMS.Components.Shared
+@using HRMS.Service.Base
 @using HRMS.Service.Interface
 @using HRMS.Service.Models
-@attribute [Authorize]
-
 @inject IDashboardService DashboardService
+@inject ILeaveService LeaveService
 
 <PageTitle>Home</PageTitle>
 
@@ -16,172 +17,98 @@
             <div class="spinner-border text-primary" role="status">
                 <span class="visually-hidden">Loading...</span>
             </div>
-            <p class="text-muted mt-2">Loading dashboard...</p>
         </div>
     }
     else if (!string.IsNullOrEmpty(errorMessage))
     {
-        <div class="alert alert-danger" role="alert">
-            @errorMessage
-        </div>
+        <div class="alert alert-danger">@errorMessage</div>
     }
-    else if (dashboard != null)
+    else if (dashboard is not null)
     {
-        <!-- Welcome Section -->
-        <div class="mb-4">
-            <h2 class="fw-bold">
-                Welcome back, @dashboard.EmployeeName!
-            </h2>
-            <p class="text-muted">
-                Here's an overview of your leave information.
-            </p>
+        // Display welcome message and action buttons
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+            <div>
+                <h2 class="fw-bold">Welcome back, @dashboard.EmployeeName!</h2>
+                <p class="text-muted mb-0">Here's an overview of your leave information.</p>
+            </div>
+            <div>
+                <a class="btn btn-primary me-2" href="leave">Request Leave</a>
+                <a class="btn btn-outline-secondary" href="myleave">My Leave</a>
+            </div>
         </div>
 
-        <!-- Dashboard Summary Cards -->
+        // Display summary cards for leave balance, pending requests, approved days, and next leave
         <div class="row g-3 mb-4">
+            <SummaryCard Title="Leave Balance" Icon="bi-calendar-check" Color="primary">
+                <h2 class="fw-bold mb-1">@dashboard.Balance</h2>
+                <small class="text-muted">Remaining days</small>
+            </SummaryCard>
 
-            <!-- Leave Balance -->
-            <div class="col-12 col-md-6 col-xl-3">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-body p-4">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="text-muted">Leave Balance</span>
-                            <span class="badge bg-primary-subtle text-primary">
-                                <i class="bi bi-calendar-check"></i>
-                            </span>
-                        </div>
+            <SummaryCard Title="Pending Requests" Icon="bi-clock" Color="warning">
+                <h2 class="fw-bold mb-1">@dashboard.PendingCount</h2>
+                <small class="text-muted">Awaiting approval</small>
+            </SummaryCard>
 
-                        <h2 class="fw-bold mb-1">
-                            @dashboard.Balance
-                        </h2>
-                        <small class="text-muted">Remaining days</small>
-                    </div>
-                </div>
-            </div>
+            <SummaryCard Title="Approved Days" Icon="bi-check-circle" Color="success">
+                <h2 class="fw-bold mb-1">@dashboard.ApprovedDaysThisYear</h2>
+                <small class="text-muted">Approved days in @DateTime.Today.Year</small>
+            </SummaryCard>
 
-            <!-- Pending Requests -->
-            <div class="col-12 col-md-6 col-xl-3">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-body p-4">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="text-muted">Pending Requests</span>
-                            <span class="badge bg-warning-subtle text-warning">
-                                <i class="bi bi-clock"></i>
-                            </span>
-                        </div>
-
-                        <h2 class="fw-bold mb-1">
-                            @dashboard.PendingCount
-                        </h2>
-                        <small class="text-muted">Awaiting approval</small>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Approved Days -->
-            <div class="col-12 col-md-6 col-xl-3">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-body p-4">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="text-muted">Approved Days</span>
-                            <span class="badge bg-success-subtle text-success">
-                                <i class="bi bi-calendar-check"></i>
-                            </span>
-                        </div>
-
-                        <h2 class="fw-bold mb-1">
-                            @dashboard.ApprovedDaysThisYear
-                        </h2>
-                        <small class="text-muted">
-                            Approved days in @DateTime.Today.Year
-                        </small>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Next Leave -->
-            <div class="col-12 col-md-6 col-xl-3">
-                <div class="card border-0 shadow-sm h-100">
-                    <div class="card-body p-4">
-                        <div class="d-flex justify-content-between align-items-center mb-3">
-                            <span class="text-muted">Next Leave</span>
-                            <span class="badge bg-info-subtle text-info">
-                                <i class="bi bi-airplane"></i>
-                            </span>
-                        </div>
-
-                        @if (dashboard.NextLeave != null)
-                        {
-                            <h5 class="fw-bold mb-1">
-                                @dashboard.NextLeave.LeaveTypeName
-                            </h5>
-                            <small class="text-muted">
-                                @dashboard.NextLeave.StartDate.ToString("dd MMM yyyy")
-                                -
-                                @dashboard.NextLeave.EndDate.ToString("dd MMM yyyy")
-                            </small>
-                        }
-                        else
-                        {
-                            <h5 class="fw-bold mb-1">No upcoming leave</h5>
-                            <small class="text-muted">
-                                You have no approved upcoming leave.
-                            </small>
-                        }
-                    </div>
-                </div>
-            </div>
-
-        </div>
-
-        <!-- Next Leave Details -->
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white border-0 pt-4 px-4">
-                <h5 class="fw-bold mb-0">Next Leave Information</h5>
-            </div>
-
-            <div class="card-body px-4 pb-4">
-
-                @if (dashboard.NextLeave != null)
+            <SummaryCard Title="Next Leave" Icon="bi-airplane" Color="info">
+                <!-- Display next leave information if available, otherwise show a message indicating no upcoming leave -->
+                @if (dashboard.NextLeave is not null)
                 {
-                    <div class="row g-3">
-
-                        <div class="col-12 col-md-4">
-                            <small class="text-muted d-block mb-1">
-                                Leave Type
-                            </small>
-                            <span class="fw-semibold">
-                                @dashboard.NextLeave.LeaveTypeName
-                            </span>
-                        </div>
-
-                        <div class="col-12 col-md-4">
-                            <small class="text-muted d-block mb-1">
-                                Start Date
-                            </small>
-                            <span class="fw-semibold">
-                                @dashboard.NextLeave.StartDate.ToString("dd MMM yyyy")
-                            </span>
-                        </div>
-
-                        <div class="col-12 col-md-4">
-                            <small class="text-muted d-block mb-1">
-                                End Date
-                            </small>
-                            <span class="fw-semibold">
-                                @dashboard.NextLeave.EndDate.ToString("dd MMM yyyy")
-                            </span>
-                        </div>
-
-                    </div>
+                    <h5 class="fw-bold mb-1">@dashboard.NextLeave.LeaveTypeName</h5>
+                    <small class="text-muted">
+                        @($"{dashboard.NextLeave.StartDate:dd MMM yyyy} - {dashboard.NextLeave.EndDate:dd MMM yyyy}")
+                    </small>
                 }
                 else
                 {
-                    <p class="text-muted mb-0">
-                        There is currently no upcoming approved leave.
-                    </p>
+                    <h5 class="fw-bold mb-1">No upcoming leave</h5>
+                    <small class="text-muted">You have no approved upcoming leave.</small>
                 }
+            </SummaryCard>
+        </div>
 
+        // Display recent leave requests in a card
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white border-0 pt-4 px-4 d-flex justify-content-between align-items-center">
+                <h5 class="fw-bold mb-0">Recent Requests</h5>
+                <a href="myleave">View all</a>
+            </div>
+
+            <div class="card-body px-4 pb-4">
+                @if (recentRequests.Count == 0)
+                {
+                    <p class="text-muted mb-0">You have no leave requests yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Leave Type</th>
+                                    <th>Date Range</th>
+                                    <th>Days</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var leave in recentRequests)
+                                {
+                                    <tr>
+                                        <td>@leave.LeaveTypeName</td>
+                                        <td class="text-nowrap">@($"{leave.StartDate:dd MMM yyyy} - {leave.EndDate:dd MMM yyyy}")</td>
+                                        <td>@leave.TotalDays</td>
+                                        <td><LeaveStatusBadge Status="@leave.Status" /></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
             </div>
         </div>
     }
@@ -189,31 +116,28 @@
 
 @code {
     private EmployeeDashboard? dashboard;
-    private bool isLoading = true;
+    private List<LeaveList> recentRequests = new();
     private string? errorMessage;
+
+    private bool isLoading = true;
 
     protected override async Task OnInitializedAsync()
     {
-        try
-        {
-            var response = await DashboardService.GetEmployeeDashboardAsync();
+        var response = await DashboardService.GetEmployeeDashboardAsync();
 
-            if (response.Result != null)
-            {
-                dashboard = response.Result;
-            }
-            else
-            {
-                errorMessage = response.Message ?? "Unable to retrieve dashboard information.";
-            }
-        }
-        catch (Exception ex)
+        if (response.Result is null)
         {
-            errorMessage = "An error occurred while loading dashboard data.";
-        }
-        finally
-        {
+            errorMessage = response.Message ?? "Unable to retrieve dashboard information.";
             isLoading = false;
+            return;
         }
+
+        dashboard = response.Result;
+
+        var recent = await LeaveService.MyLeaveListAsync(new BasePaging { Start = 0, Length = 5 });
+
+        recentRequests = recent.Result ?? [];
+
+        isLoading = false;
     }
 }

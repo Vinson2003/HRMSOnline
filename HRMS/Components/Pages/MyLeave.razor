@@ -1,6 +1,7 @@
 ﻿@page "/myleave"
 @attribute [Authorize]
 @rendermode InteractiveServer
+@using HRMS.Components.Shared
 @using HRMS.LIB
 @using HRMS.Service.Base
 @using HRMS.Service.Interface
@@ -44,7 +45,7 @@
                         <td class="text-nowrap">@($"{leave.StartDate:dd MMM yyyy} - {leave.EndDate:dd MMM yyyy}")</td>
                         <td>@leave.TotalDays</td>
                         <td>@leave.RequestDate.ToString("dd MMM yyyy")</td>
-                        <td><span class="badge @StatusBadge(leave.Status)">@leave.Status</span></td>
+                        <td><LeaveStatusBadge Status="@leave.Status" /></td>
                         <td class="text-break" style="max-width: 300px;">
                             @if (string.IsNullOrEmpty(leave.ApproverName))
                             {
@@ -115,6 +116,7 @@
     private int TotalPages => (int)Math.Ceiling((double)TotalData / paging.Length);
     private int CurrentPage => (paging.Start / paging.Length) + 1;
 
+    // The rest of the code remains unchanged
     protected override async Task OnInitializedAsync()
     {
         balance = await LeaveService.GetLeaveBalanceAsync();
@@ -134,15 +136,6 @@
             paging.Start -= paging.Length;
             await LoadDataAsync();
         }
-    }
-
-    private static string StatusBadge(string status)
-    {
-        if (status == Const.STATUS_PENDING) return "bg-warning text-dark";
-        if (status == Const.STATUS_APPROVED) return "bg-success";
-        if (status == Const.STATUS_REJECTED) return "bg-danger";
-        if (status == Const.STATUS_CANCELLED) return "bg-secondary";
-        return "bg-light text-dark";
     }
 
     private async Task CancelLeaveAsync(int leaveId)
