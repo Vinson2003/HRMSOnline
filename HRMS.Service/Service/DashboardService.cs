@@ -13,6 +13,42 @@ namespace HRMS.Service.Service
         private readonly ICurrentUserService _currentUser = currentUser;
         private readonly ILeaveService _leaveService = leaveService;
 
+        private async Task<CompanyDashboard> GetCompanyDashboardAsync(DateOnly today)
+        {
+            // Count all active employees.
+            var totalEmployees = await _context.MstEmployees.CountAsync(x => !x.IsDeleted);
+
+            // Count employees who have an approved leave today.
+            var onLeaveToday = await _context.TrxLeaveRequests
+                .Where(x =>
+                    !x.IsDeleted &&
+                    x.Status == Const.STATUS_APPROVED &&
+                    x.StartDate <= today &&
+                    x.EndDate >= today &&
+                    !x.Employee.IsDeleted)
+                .Select(x => x.EmployeeId)
+                .Distinct()
+                .CountAsync();
+
+            // Get active departments and their active employee counts.
+            var employeesPerDepartment = await _context.MstDepartments
+                .Where(x => !x.IsDeleted)
+                .Select(x => new DepartmentCount
+                {
+                    DepartmentName = x.DepartmentName,
+                    EmployeeCount = x.MstEmployees.Count(e => !e.IsDeleted)
+                })
+                .OrderBy(x => x.DepartmentName)
+                .ToListAsync();
+
+            return new CompanyDashboard
+            {
+                TotalEmployees = totalEmployees,
+                OnLeaveToday = onLeaveToday,
+                EmployeesPerDepartment = employeesPerDepartment
+            };
+        }
+
         public async Task<BaseResponse<EmployeeDashboard>> GetEmployeeDashboardAsync()
         {
             var response = new BaseResponse<EmployeeDashboard>();
@@ -69,6 +105,13 @@ namespace HRMS.Service.Service
 
             var pendingApprovalCount = canViewApprovalCount ? await _leaveService.GetPendingApprovalCountAsync() : (int?)null;
 
+            // Check whether the current user can access company statistics.
+            var canViewCompanyDashboard =
+                await _currentUser.IsInRoleAsync(Const.ADMIN_ROLE) ||
+                await _currentUser.IsInRoleAsync(Const.HR_ROLE);
+
+            var companyDashboard = canViewCompanyDashboard ? await GetCompanyDashboardAsync(today) : null;
+
             // Populate the response with the dashboard data
             response.Result = new EmployeeDashboard
             {
@@ -77,8 +120,12 @@ namespace HRMS.Service.Service
                 PendingCount = pendingCount,
                 ApprovedDaysThisYear = approvedDaysThisYear,
                 NextLeave = nextLeave,
+
                 // Show approval count only to authorized roles.
-                PendingApprovalCount = pendingApprovalCount
+                PendingApprovalCount = pendingApprovalCount,
+
+                // Show company statistics only to Admin and HR.
+                Company = companyDashboard
             };
 
             return response;

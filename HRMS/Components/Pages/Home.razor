@@ -70,6 +70,85 @@
                 }
             </SummaryCard>
 
+            @* Display company dashboard only to Admin and HR. *@
+            <AuthorizeView Roles="Admin,HR">
+                <Authorized>
+                    @if (dashboard.Company is not null)
+                    {
+                        @* Company summary cards *@
+                        <div class="row g-3 mb-4">
+
+                            <SummaryCard Title="Total Employees" Icon="bi-people" Color="primary">
+                                <h2 class="fw-bold mb-1">
+                                    @dashboard.Company.TotalEmployees
+                                </h2>
+                                <small class="text-muted">
+                                    Active employees in the company
+                                </small>
+                            </SummaryCard>
+
+                            <SummaryCard Title="On Leave Today" Icon="bi-calendar-x" Color="warning">
+                                <h2 class="fw-bold mb-1">
+                                    @dashboard.Company.OnLeaveToday
+                                </h2>
+                                <small class="text-muted">
+                                    Employees currently on leave
+                                </small>
+                            </SummaryCard>
+
+                        </div>
+
+                        @* Employees per department table *@
+                        <div class="card border-0 shadow-sm mb-4">
+
+                            <div class="card-header bg-white border-0 pt-4 px-4">
+                                <h5 class="fw-bold mb-0">
+                                    Employees per Department
+                                </h5>
+                            </div>
+
+                            <div class="card-body px-4 pb-4">
+
+                                @if (dashboard.Company.EmployeesPerDepartment.Count == 0)
+                                {
+                                    <p class="text-muted mb-0">
+                                        No department data available.
+                                    </p>
+                                }
+                                else
+                                {
+                                    <div class="table-responsive">
+                                        <table class="table table-hover align-middle mb-0">
+
+                                            <thead>
+                                                <tr>
+                                                    <th>Department</th>
+                                                    <th class="text-end">Total Employees</th>
+                                                </tr>
+                                            </thead>
+
+                                            <tbody>
+                                                @foreach (var department in dashboard.Company.EmployeesPerDepartment)
+                                                {
+                                                    <tr>
+                                                        <td>@department.DepartmentName</td>
+                                                        <td class="text-end fw-semibold">
+                                                            @department.EmployeeCount
+                                                        </td>
+                                                    </tr>
+                                                }
+                                            </tbody>
+
+                                        </table>
+                                    </div>
+                                }
+
+                            </div>
+                        </div>
+                    }
+                </Authorized>
+            </AuthorizeView>
+
             @* Display approval statistics only to Manager, HR, and Admin. *@
             <AuthorizeView Roles="Manager,HR,Admin">
                 <Authorized>
